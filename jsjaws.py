@@ -229,12 +229,13 @@ PHISHING_INPUTS = [
 # Examples:
 # WScript.Shell[99].Run(do the thing)
 # Shell.Application[99].ShellExecute(do the thing)
-WSCRIPT_SHELL_REGEX = r"(?:WScript\.Shell|Shell\.Application)\[\d+\]\.(?:Run|ShellExecute|Exec)\((.*)\)"
+# Pre-compiled regex patterns for performance
+WSCRIPT_SHELL_REGEX = re.compile(r"(?:WScript\.Shell|Shell\.Application)\[\d+\]\.(?:Run|ShellExecute|Exec)\((.*)\)", re.IGNORECASE)
 
 # Example:
 # /*!
 #  * jQuery JavaScript Library v1.5
-JQUERY_VERSION_REGEX = r"\/\*\!\n \* jQuery( Compat)? JavaScript Library v([\d\.]+(?:-[a-z0-9.]+)?)\n"
+JQUERY_VERSION_REGEX = re.compile(r"\/\*\!\n \* jQuery( Compat)? JavaScript Library v([\d\.]+(?:-[a-z0-9.]+)?)\n")
 
 # Example:
 # /**
@@ -496,7 +497,7 @@ TIME_WASTER_REGEXES = [WHILE_TIME_WASTER_REGEX, WHILE_TRY_CATCH_TIME_WASTER_REGE
 
 # Example:
 # blah = "blahblah"
-VBS_GRAB_VARS_REGEX = r"(?P<variable_name>\w{2,10})\s*=\s*(?P<variable_value>[\"'].+[\"'])"
+VBS_GRAB_VARS_REGEX = re.compile(r"(?P<variable_name>\w{2,10})\s*=\s*(?P<variable_value>[\"'].+[\"'])", re.IGNORECASE)
 
 # Examples:
 # Dim WshShell : Set WshShell = CreateObject("WScript.Shell")
@@ -583,13 +584,14 @@ HTML_START = rb"(^|\n|\>)[ \t]*(?P<html_start><!doctype html>|<html)"
 
 # Example:
 # atob was seen decoding a URI: 'http://blah.com'
-ATOB_URI_REGEX = r"atob was seen decoding a URI: '(.+)'"
+ATOB_URI_REGEX = re.compile(r"atob was seen decoding a URI: '(.+)'")
 
 # Example:
 # Payment.xls
 # or
 # Invoice.pdf
-PHISHING_TITLE_TERMS_REGEX = r"\b(" + "|".join(PHISHING_TITLE_TERMS) + r")\b"
+# Pre-compiled regex for performance
+PHISHING_TITLE_TERMS_REGEX = re.compile(r"\b(" + "|".join(PHISHING_TITLE_TERMS) + r")\b", re.IGNORECASE)
 
 
 def is_vb_script(script: Tag) -> bool:
@@ -3126,7 +3128,8 @@ class JsJaws(ServiceBase):
         pre_rows = 0
         post_rows = 0
         for line in output:
-            wscript_shell_run = re.search(WSCRIPT_SHELL_REGEX, line, re.IGNORECASE)
+            # Use pre-compiled regex with IGNORECASE already set
+            wscript_shell_run = WSCRIPT_SHELL_REGEX.search(line)
             # Script was run
             if wscript_shell_run:
                 cmd = wscript_shell_run.group(1)
@@ -3700,7 +3703,8 @@ class JsJaws(ServiceBase):
                     phishing_logos = True
                 elif sig_that_hit.name == "base64_encoded_url":
                     for mark in sig_that_hit.marks:
-                        uri = re.match(ATOB_URI_REGEX, mark)
+                        # Use pre-compiled regex
+                        uri = ATOB_URI_REGEX.match(mark)
                         if uri and len(uri.regs) == 2:
                             self.base64_encoded_urls.append(uri.group(1))
                 elif sig_that_hit.name == "form_action_uri":
@@ -4316,7 +4320,8 @@ class JsJaws(ServiceBase):
 
     def _get_library_code(self, file_string: str) -> Tuple[Optional[str], Optional[str]]:
         # JQuery / online libs
-        jquery_match = re.match(JQUERY_VERSION_REGEX, file_string)
+        # Use pre-compiled regex
+        jquery_match = JQUERY_VERSION_REGEX.match(file_string)
         if jquery_match:
             jquery_version = ("jquery-compat-" if jquery_match.group(1) else "jquery-") + jquery_match.group(2)
             jquery_url = f"https://code.jquery.com/{jquery_version}.js"
@@ -4402,7 +4407,8 @@ class JsJaws(ServiceBase):
         :param aggregated_js_script: The NamedTemporaryFile object
         :return: A tuple of the file contents of the NamedTemporaryFile object and the NamedTemporaryFile object
         """
-        static_vars = re.findall(VBS_GRAB_VARS_REGEX, body, re.IGNORECASE)
+        # Use pre-compiled regex with IGNORECASE already set
+        static_vars = VBS_GRAB_VARS_REGEX.findall(body)
         if static_vars:
             vbscript_conversion = ""
             for variable_declaration in static_vars:
@@ -4593,7 +4599,8 @@ class JsJaws(ServiceBase):
                 continue
 
             # Let's start the threshold with two or more phishing terms in the title
-            hits = re.findall(PHISHING_TITLE_TERMS_REGEX, title, re.IGNORECASE)
+            # Use pre-compiled regex - no need to pass re.IGNORECASE again
+            hits = PHISHING_TITLE_TERMS_REGEX.findall(title)
             # Also, look for passwords
             hits.extend([item for item in PASSWORD_WORDS if item.lower() in title.lower()])
             if len(hits) >= 2:
